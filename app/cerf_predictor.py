@@ -3,7 +3,8 @@
 Run with: `uv run marimo run app/cerf_predictor.py`
 Or edit with: `uv run marimo edit app/cerf_predictor.py`
 
-Model: INFORM_Composite OLS on 2016+ 3RM data (see book chapter 02c).
+Model: INFORM_Composite OLS on CERF rapid-response allocations since 2016
+(see the 3RM part of the ds-cerf-allocation-patterns book).
 """
 
 import marimo
@@ -50,7 +51,7 @@ def _load_data():
     model = fit_model(training_df, regressors=REGRESSORS)
     model_no_t = fit_model(training_df, regressors=REGRESSORS_NO_TARGETED)
 
-    # Country dropdown: filter to the 86 3RM countries with nice names
+    # Country dropdown: countries in the CERF training data, with nice names
     # (intersected with INFORM Risk coverage so lookups always succeed).
     available_iso3s = set(inform_df["iso3"].dropna().unique())
     country_options = {
@@ -547,7 +548,10 @@ Flood, Drought, Other Natural Disaster, Cholera, Ebola, Other Health
 Emergency, Displacement and Conflict. INFORM Composite (0–10).
 ln(funding required). ln(people targeted) when applicable.
 
-**Data sources.** CERF 3RM v1.8 spreadsheet; INFORM Risk via DRMKC API;
+**Data sources.** CERF rapid-response allocations since 2016, from the
+CERF secretariat's OneGMS export of 24 November 2026 (allocations under
+an anticipatory action framework and allocations still in progress are
+left out); INFORM Risk via DRMKC API;
 INFORM Severity via ACAPS (blob). The INFORM Composite is the mean of
 Risk and Severity for country-months with both available, otherwise
 Risk alone.
