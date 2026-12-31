@@ -11,7 +11,6 @@ Two audiences:
 
 from __future__ import annotations
 
-from io import BytesIO
 from typing import Literal, TypedDict
 
 import numpy as np
@@ -19,12 +18,10 @@ import ocha_stratus as stratus
 import pandas as pd
 import requests
 
+from src.datasets.cerf import load_cerf_training
+
 # Blob locations
 INFORM_BLOB_PATH = "ds-cerf-3rm-app/processed/inform.parquet"
-_3RM_BLOB = (
-    "ds-storm-impact-harmonisation/raw/"
-    "CERF 3RM - RR Regression Model - version 1.8.xlsx"
-)
 _SEVERITY_BLOB = "output/acaps_inform_severity/raw.parquet"
 _SEVERITY_CONTAINER = "hdx-signals"
 _SEVERITY_STAGE = "prod"
@@ -33,9 +30,11 @@ _SEVERITY_STAGE = "prod"
 _API_BASE = "https://drmkc.jrc.ec.europa.eu/inform-index/API/InformAPI"
 _RISK_INDICATORS = ["INFORM", "HA", "VU", "CC"]
 
-# 3RM country name -> ISO3 (lifted from artefacts/04_inform_3rm_models.py).
-# Kept as an explicit mapping rather than pycountry so edge cases like
-# "oPt" -> "PSE" and "Swaziland" -> "SWZ" stay stable.
+# Country name -> ISO3 for the countries CERF has made a rapid-response
+# allocation to since 2016. Drives the app's country dropdown; the training
+# data carries its own ISO3 codes. Kept as an explicit mapping rather than
+# pycountry so edge cases like "oPt" -> "PSE" and "Swaziland" -> "SWZ" stay
+# stable.
 COUNTRY_TO_ISO3: dict[str, str] = {
     "Afghanistan": "AFG", "Angola": "AGO", "Antigua and Barbuda": "ATG",
     "Armenia": "ARM", "Azerbaijan": "AZE", "Bahamas": "BHS",
@@ -48,7 +47,8 @@ COUNTRY_TO_ISO3: dict[str, str] = {
     "Djibouti": "DJI", "Dominica": "DMA", "Ecuador": "ECU",
     "Egypt": "EGY", "El Salvador": "SLV", "Equatorial Guinea": "GNQ",
     "Eritrea": "ERI", "Ethiopia": "ETH", "Fiji": "FJI",
-    "Gambia": "GMB", "Guatemala": "GTM", "Guinea": "GIN",
+    "Gambia": "GMB", "Grenada": "GRD", "Guatemala": "GTM",
+    "Guinea": "GIN",
     "Haiti": "HTI", "Honduras": "HND", "India": "IND",
     "Indonesia": "IDN", "Iraq": "IRQ",
     "Islamic Republic of Iran": "IRN", "Jamaica": "JAM",
@@ -265,25 +265,13 @@ def calc_inform_composite(
 
 # ── Training frame ───────────────────────────────────────────────────
 
-def _load_3rm() -> pd.DataFrame:
-    """Load 3RM MergedData. Lifted from artefacts/04_inform_3rm_models.py."""
-    raw = stratus.load_blob_data(_3RM_BLOB)
-    df = pd.read_excel(BytesIO(raw), sheet_name="MergedData")
-    df = df.rename(columns={"Application Code": "ApplicationCode"})
-    df["date"] = pd.to_datetime(df["Date of Most Recent Submission"])
-    df["iso3"] = df["Country"].map(COUNTRY_TO_ISO3)
-    df["year"] = df["Year"].astype(int)
-    df["year_month"] = df["date"].dt.to_period("M")
-    return df
-
-
 def build_training_frame(
     inform: pd.DataFrame | None = None,
     cerf: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
     """Build the analysis frame the book and the app share.
 
-    Joins 3RM CERF allocations with INFORM Risk (iso3+year) and
+    Joins CERF rapid-response allocations with INFORM Risk (iso3+year) and
     Severity (iso3+year_month), then computes `inform_composite`
     using the same rule as `calc_inform_composite()`. Returned frame
     has LogApproved, LogRequired, LogTargeted and the 8 emergency-type
@@ -292,7 +280,7 @@ def build_training_frame(
     Args are injectable for testing; defaults load from blob.
     """
     if cerf is None:
-        cerf = _load_3rm()
+        cerf = load_cerf_training()
     if inform is None:
         inform = load_inform()
 
